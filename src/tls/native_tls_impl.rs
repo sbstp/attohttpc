@@ -92,3 +92,38 @@ where
         write!(f, "TlsStream[native_tls]")
     }
 }
+
+pub struct NativeTlsProvider;
+
+impl super::TlsProvider2 for NativeTlsProvider {
+    type Certificate = Certificate;
+    type Handshaker = TlsHandshaker;
+
+    fn handshaker() -> Self::Handshaker {
+        todo!()
+    }
+}
+
+impl super::TlsHandshaker2 for TlsHandshaker {
+    type Certificate = Certificate;
+
+    fn danger_accept_invalid_certs(&mut self, accept_invalid_certs: bool) {
+        self.danger_accept_invalid_certs(accept_invalid_certs);
+    }
+
+    fn danger_accept_invalid_hostnames(&mut self, accept_invalid_hostnames: bool) {
+        self.danger_accept_invalid_hostnames(accept_invalid_hostnames);
+    }
+
+    fn add_root_certificate(&mut self, cert: Self::Certificate) {
+        self.add_root_certificate(cert);
+    }
+
+    fn handshake<S: 'static>(&self, domain: &str, stream: S) -> crate::Result<Box<dyn super::TlsStream2>>
+    where
+        S: std::io::Read + std::io::Write,
+    {
+        let s = self.handshake(domain, stream)?;
+        Ok(Box::new(s))
+    }
+}
