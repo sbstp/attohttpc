@@ -9,13 +9,14 @@ use crate::charsets::Charset;
 use crate::error::{Error, Result};
 use crate::request::proxy::ProxySettings;
 use crate::skip_debug::SkipDebug;
-use crate::tls::Certificate;
+use crate::tls::{Certificate, TlsProvider};
 
 use super::{header_append, header_insert};
 
 #[derive(Clone, Debug)]
 pub struct BaseSettings {
     pub headers: HeaderMap,
+    pub tls_provider: Arc<dyn TlsProvider>,
     pub root_certificates: SkipDebug<Vec<Certificate>>,
     pub max_headers: usize,
     pub max_redirections: u32,
@@ -36,6 +37,7 @@ impl Default for BaseSettings {
     fn default() -> Self {
         BaseSettings {
             headers: HeaderMap::new(),
+            tls_provider: crate::tls::default_provider(),
             max_headers: 100,
             max_redirections: 5,
             follow_redirects: true,
@@ -88,6 +90,11 @@ impl BaseSettings {
         Error: From<V::Error>,
     {
         header_append(self.headers_mut(), header, value)
+    }
+
+    #[inline]
+    pub(crate) fn set_tls_provider(self: &mut Arc<Self>, provider: Arc<dyn TlsProvider>) {
+        Arc::make_mut(self).tls_provider = provider;
     }
 
     #[inline]

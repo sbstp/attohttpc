@@ -52,6 +52,31 @@
 //! * `tls-native-vendored` activate the `vendored` feature of `native-tls`
 //! * `tls-rustls-webpki-roots` support for TLS connections using `rustls` instead of `native-tls` with Web PKI roots
 //! * `tls-rustls-native-roots` support for TLS connections using `rustls` with root certificates loaded from the `rustls-native-certs` crate
+//! * `tls-rustls-*-ring` same as the two features above, but with the `ring` cryptography provider
+//! * `tls-rustls-*-graviola` same as the two features above, but with the `graviola` cryptography provider
+//!
+//! # Selecting the TLS provider at runtime
+//! The TLS features may be combined: when several are enabled, the default provider is
+//! `native-tls`, otherwise the first enabled rustls crypto provider (`aws-lc-rs`, then
+//! `ring`, then `graviola`). The provider can be changed at runtime on a `Session` or
+//! `RequestBuilder`:
+//! ```no_run
+//! # #[cfg(feature = "tls-native")]
+//! # fn main() -> attohttpc::Result {
+//! let mut session = attohttpc::Session::new();
+//! session.tls_provider(attohttpc::NativeTlsProvider);
+//! let resp = session.get("https://example.org").send()?;
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "tls-native"))]
+//! # fn main() {
+//! # }
+//! ```
+//! A custom TLS implementation can be plugged in by implementing the [`TlsProvider`
+//! ] trait. Certificates are parsed by the TLS provider itself (see
+//! [`TlsProvider::parse_certificate_pem`] and [`TlsProvider::parse_certificate_der`
+//! ]) and stored in a provider-agnostic DER representation, so the same
+//! certificates work with every provider.
 //!
 //! # Activating a feature
 //! To activate a feature, specify it in your `Cargo.toml` file like so
@@ -87,11 +112,22 @@ pub use crate::multipart::{Multipart, MultipartBuilder, MultipartFile};
 pub use crate::parsing::{Response, ResponseReader};
 pub use crate::request::proxy::{ProxySettings, ProxySettingsBuilder};
 pub use crate::request::{body, PreparedRequest, RequestBuilder, RequestInspector, Session};
-/// The certificate type accepted by [`RequestBuilder::add_root_certificate`] and
-/// [`Session::add_root_certificate`]. Its exact representation depends on which
-/// TLS backend feature is enabled.
-#[cfg(any(feature = "tls-native", feature = "__rustls", feature = "__rustls-ring"))]
-pub use crate::tls::Certificate;
+#[cfg(feature = "tls-native")]
+pub use crate::tls::NativeTlsProvider;
+#[cfg(not(any(
+    feature = "tls-native",
+    feature = "__rustls",
+    feature = "__rustls-ring",
+    feature = "__rustls-graviola"
+)))]
+pub use crate::tls::NoTlsProvider;
+#[cfg(feature = "__rustls")]
+pub use crate::tls::RustlsAwsLcRsProvider;
+#[cfg(feature = "__rustls-graviola")]
+pub use crate::tls::RustlsGraviolaProvider;
+#[cfg(feature = "__rustls-ring")]
+pub use crate::tls::RustlsRingProvider;
+pub use crate::tls::{Certificate, TlsHandshaker, TlsProvider, TlsStream};
 #[cfg(feature = "charsets")]
 pub use crate::{charsets::Charset, parsing::TextReader};
 pub use http::Method;

@@ -32,6 +32,8 @@ pub async fn start_hello_world_server(tls: bool) -> anyhow::Result<u16> {
 /// Starts a TLS server that presents the given certificate and key, and responds
 /// with `hello` to any request on `/`.
 async fn start_tls_hello_world_server(cert: &'static [u8], key: &'static [u8]) -> anyhow::Result<u16> {
+    super::install_crypto_provider();
+
     let addr = SocketAddr::from(([127, 0, 0, 1], 0));
     let incoming = tokio::net::TcpListener::bind(&addr).await?;
     let local_addr = incoming.local_addr()?;

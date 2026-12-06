@@ -40,11 +40,11 @@ pub enum BaseStream {
         timeout: Option<mpsc::Sender<()>>,
     },
     Tls {
-        stream: TlsStream<TcpStream>,
+        stream: Box<dyn TlsStream>,
         timeout: Option<mpsc::Sender<()>>,
     },
     Tunnel {
-        stream: Box<TlsStream<BufReaderWrite<BaseStream>>>,
+        stream: Box<dyn TlsStream>,
     },
     #[cfg(test)]
     Mock(Cursor<Vec<u8>>),
@@ -115,9 +115,9 @@ impl BaseStream {
             return Err(err.into());
         }
 
-        let mut handshaker = TlsHandshaker::new();
-        apply_base_settings(&mut handshaker, base_settings);
-        let stream = handshaker.handshake(remote_host, stream)?;
+        let mut handshaker = base_settings.tls_provider.handshaker();
+        apply_base_settings(handshaker.as_mut(), base_settings)?;
+        let stream = handshaker.handshake(remote_host, Box::new(stream))?;
 
         Ok(BaseStream::Tunnel {
             stream: Box::new(stream),
@@ -171,9 +171,9 @@ impl BaseStream {
 
     fn connect_tls(host: &Host<&str>, port: u16, info: &ConnectInfo) -> Result<BaseStream> {
         let (stream, timeout) = BaseStream::connect_tcp(host, port, info)?;
-        let mut handshaker = TlsHandshaker::new();
-        apply_base_settings(&mut handshaker, info.base_settings);
-        let stream = handshaker.handshake(&host.to_string(), stream)?;
+        let mut handshaker = info.base_settings.tls_provider.handshaker();
+        apply_base_settings(handshaker.as_mut(), info.base_settings)?;
+        let stream = handshaker.handshake(&host.to_string(), Box::new(stream))?;
         Ok(BaseStream::Tls { stream, timeout })
     }
 
@@ -246,10 +246,11 @@ fn read_timeout(stream: &mut impl Read, buf: &mut [u8], timeout: &Option<mpsc::S
     }
 }
 
-fn apply_base_settings(handshaker: &mut TlsHandshaker, base_settings: &BaseSettings) {
+fn apply_base_settings(handshaker: &mut dyn TlsHandshaker, base_settings: &BaseSettings) -> Result<()> {
     handshaker.danger_accept_invalid_certs(base_settings.accept_invalid_certs);
     handshaker.danger_accept_invalid_hostnames(base_settings.accept_invalid_hostnames);
     for cert in &base_settings.root_certificates.0 {
-        handshaker.add_root_certificate(cert.clone());
+        handshaker.add_root_certificate(cert)?;
     }
+    Ok(())
 }

@@ -4,38 +4,80 @@ use std::io::prelude::*;
 
 use native_tls::HandshakeError;
 
+use crate::tls::{Certificate, TlsHandshaker, TlsProvider, TlsStream};
 use crate::Result;
 
-/// Certificate type used by `add_root_certificate`.
-pub type Certificate = native_tls::Certificate;
+/// TLS provider backed by the `native-tls` crate.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NativeTlsProvider;
 
-pub struct TlsHandshaker {
+impl TlsProvider for NativeTlsProvider {
+    fn handshaker(&self) -> Box<dyn TlsHandshaker> {
+        Box::new(NativeTlsHandshaker::new())
+    }
+
+    fn parse_certificate_pem(&self, pem: &[u8]) -> Result<Certificate> {
+        let cert = native_tls::Certificate::from_pem(pem)?;
+        Certificate::from_der(cert.to_der()?)
+    }
+
+    fn parse_certificates_pem(&self, pem: &[u8]) -> Result<Vec<Certificate>> {
+        let certs = native_tls::Certificate::stack_from_pem(pem)?;
+        let mut parsed = Vec::with_capacity(certs.len());
+        for cert in &certs {
+            parsed.push(Certificate::from_der(cert.to_der()?)?);
+        }
+        Ok(parsed)
+    }
+
+    fn parse_certificate_der(&self, der: &[u8]) -> Result<Certificate> {
+        // Validate by parsing with native-tls, then keep the original DER bytes.
+        native_tls::Certificate::from_der(der)?;
+        Certificate::from_der(der.to_vec())
+    }
+}
+
+/// Handshaker backed by the `native-tls` crate.
+pub struct NativeTlsHandshaker {
     inner: native_tls::TlsConnectorBuilder,
 }
 
-impl TlsHandshaker {
-    pub fn new() -> TlsHandshaker {
-        TlsHandshaker {
+impl NativeTlsHandshaker {
+    pub fn new() -> NativeTlsHandshaker {
+        NativeTlsHandshaker {
             inner: native_tls::TlsConnector::builder(),
         }
     }
+}
 
-    pub fn danger_accept_invalid_certs(&mut self, accept_invalid_certs: bool) {
+impl Default for NativeTlsHandshaker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for NativeTlsHandshaker {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NativeTlsHandshaker").finish()
+    }
+}
+
+impl TlsHandshaker for NativeTlsHandshaker {
+    fn danger_accept_invalid_certs(&mut self, accept_invalid_certs: bool) {
         self.inner.danger_accept_invalid_certs(accept_invalid_certs);
     }
 
-    pub fn danger_accept_invalid_hostnames(&mut self, accept_invalid_hostnames: bool) {
+    fn danger_accept_invalid_hostnames(&mut self, accept_invalid_hostnames: bool) {
         self.inner.danger_accept_invalid_hostnames(accept_invalid_hostnames);
     }
 
-    pub fn add_root_certificate(&mut self, cert: Certificate) {
+    fn add_root_certificate(&mut self, certificate: &Certificate) -> Result<()> {
+        let cert = native_tls::Certificate::from_der(certificate.as_der())?;
         self.inner.add_root_certificate(cert);
+        Ok(())
     }
 
-    pub fn handshake<S>(&self, domain: &str, stream: S) -> Result<TlsStream<S>>
-    where
-        S: Read + Write,
-    {
+    fn handshake(&self, domain: &str, stream: Box<dyn TlsStream>) -> Result<Box<dyn TlsStream>> {
         let connector = self.inner.build()?;
         let stream = match connector.connect(domain, stream) {
             Ok(stream) => stream,
@@ -48,18 +90,18 @@ impl TlsHandshaker {
                 }
             },
         };
-        Ok(TlsStream { inner: stream })
+        Ok(Box::new(NativeTlsStream { inner: stream }))
     }
 }
 
-pub struct TlsStream<S>
+pub struct NativeTlsStream<S>
 where
     S: Read + Write,
 {
     inner: native_tls::TlsStream<S>,
 }
 
-impl<S> Read for TlsStream<S>
+impl<S> Read for NativeTlsStream<S>
 where
     S: Read + Write,
 {
@@ -69,7 +111,7 @@ where
     }
 }
 
-impl<S> Write for TlsStream<S>
+impl<S> Write for NativeTlsStream<S>
 where
     S: Read + Write,
 {
@@ -84,46 +126,11 @@ where
     }
 }
 
-impl<S> fmt::Debug for TlsStream<S>
+impl<S> fmt::Debug for NativeTlsStream<S>
 where
     S: Read + Write,
 {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "TlsStream[native_tls]")
-    }
-}
-
-pub struct NativeTlsProvider;
-
-impl super::TlsProvider2 for NativeTlsProvider {
-    type Certificate = Certificate;
-    type Handshaker = TlsHandshaker;
-
-    fn handshaker() -> Self::Handshaker {
-        todo!()
-    }
-}
-
-impl super::TlsHandshaker2 for TlsHandshaker {
-    type Certificate = Certificate;
-
-    fn danger_accept_invalid_certs(&mut self, accept_invalid_certs: bool) {
-        self.danger_accept_invalid_certs(accept_invalid_certs);
-    }
-
-    fn danger_accept_invalid_hostnames(&mut self, accept_invalid_hostnames: bool) {
-        self.danger_accept_invalid_hostnames(accept_invalid_hostnames);
-    }
-
-    fn add_root_certificate(&mut self, cert: Self::Certificate) {
-        self.add_root_certificate(cert);
-    }
-
-    fn handshake<S: 'static>(&self, domain: &str, stream: S) -> crate::Result<Box<dyn super::TlsStream2>>
-    where
-        S: std::io::Read + std::io::Write,
-    {
-        let s = self.handshake(domain, stream)?;
-        Ok(Box::new(s))
+        write!(f, "NativeTlsStream[native_tls]")
     }
 }

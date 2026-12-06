@@ -25,7 +25,7 @@ use crate::request::{
     proxy::ProxySettings,
     BaseSettings, PreparedRequest,
 };
-use crate::tls::Certificate;
+use crate::tls::{Certificate, TlsProvider};
 
 const DEFAULT_USER_AGENT: &str = concat!("attohttpc/", env!("CARGO_PKG_VERSION"));
 
@@ -416,6 +416,51 @@ impl<B> RequestBuilder<B> {
     /// Adds a root certificate that will be trusted.
     pub fn add_root_certificate(mut self, cert: Certificate) -> Self {
         self.base_settings.add_root_certificate(cert);
+        self
+    }
+
+    /// Parses a root certificate from PEM-encoded data and adds it to the set of
+    /// certificates trusted by this request.
+    ///
+    /// The certificate is parsed by the TLS provider currently configured on this
+    /// request with [`TlsProvider::parse_certificate_pem`].
+    ///
+    /// If the input contains several certificates, only the first one is added.
+    pub fn add_root_certificate_pem(mut self, pem: &[u8]) -> Result<Self> {
+        let cert = self.base_settings.tls_provider.parse_certificate_pem(pem)?;
+        self.base_settings.add_root_certificate(cert);
+        Ok(self)
+    }
+
+    /// Parses root certificates from PEM-encoded data (such as a CA bundle) and
+    /// adds them to the set of certificates trusted by this request.
+    ///
+    /// The certificates are parsed by the TLS provider currently configured on
+    /// this request with [`TlsProvider::parse_certificates_pem`].
+    pub fn add_root_certificates_pem(mut self, pem: &[u8]) -> Result<Self> {
+        for cert in self.base_settings.tls_provider.parse_certificates_pem(pem)? {
+            self.base_settings.add_root_certificate(cert);
+        }
+        Ok(self)
+    }
+
+    /// Parses a root certificate from DER-encoded data and adds it to the set of
+    /// certificates trusted by this request.
+    ///
+    /// The certificate is parsed by the TLS provider currently configured on this
+    /// request with [`TlsProvider::parse_certificate_der`].
+    pub fn add_root_certificate_der(mut self, der: &[u8]) -> Result<Self> {
+        let cert = self.base_settings.tls_provider.parse_certificate_der(der)?;
+        self.base_settings.add_root_certificate(cert);
+        Ok(self)
+    }
+
+    /// Sets the TLS provider used by this request.
+    ///
+    /// The default provider is determined by the features the crate was compiled with.
+    /// A custom provider can be supplied by implementing [`TlsProvider`].
+    pub fn tls_provider<P: TlsProvider>(mut self, provider: P) -> Self {
+        self.base_settings.set_tls_provider(Arc::new(provider));
         self
     }
 }

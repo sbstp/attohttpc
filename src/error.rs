@@ -78,19 +78,21 @@ pub enum ErrorKind {
     UrlEncoded(serde_urlencoded::ser::Error),
     /// TLS error encountered while connecting to an https server.
     #[cfg(feature = "tls-native")]
-    Tls(native_tls::Error),
+    NativeTls(native_tls::Error),
     /// TLS error encountered while connecting to an https server.
-    #[cfg(all(any(feature = "__rustls", feature = "__rustls-ring"), not(feature = "tls-native")))]
-    Tls(rustls::Error),
+    #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
+    Rustls(rustls::Error),
     /// Invalid DNS name used for TLS certificate verification
-    #[cfg(any(feature = "__rustls", feature = "__rustls-ring"))]
+    #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
     InvalidDNSName(String),
     /// Invalid mime type in a Multipart form
     InvalidMimeType(String),
     /// TLS was not enabled by features.
     TlsDisabled,
+    /// A certificate could not be parsed.
+    InvalidCertificate(String),
     /// Empty cert store
-    #[cfg(all(any(feature = "__rustls", feature = "__rustls-ring"), not(feature = "tls-native")))]
+    #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
     ServerCertVerifier(rustls::client::VerifierBuilderError),
 }
 
@@ -129,13 +131,16 @@ impl Display for Error {
             Json(ref e) => write!(w, "Json Error: {e}"),
             #[cfg(feature = "form")]
             UrlEncoded(ref e) => write!(w, "URL Encoding Error: {e}"),
-            #[cfg(any(feature = "tls-native", feature = "__rustls", feature = "__rustls-ring"))]
-            Tls(ref e) => write!(w, "Tls Error: {e}"),
-            #[cfg(any(feature = "__rustls", feature = "__rustls-ring"))]
+            #[cfg(feature = "tls-native")]
+            NativeTls(ref e) => write!(w, "Tls Error: {e}"),
+            #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
+            Rustls(ref e) => write!(w, "Tls Error: {e}"),
+            #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
             InvalidDNSName(ref e) => write!(w, "Invalid DNS name: {e}"),
             InvalidMimeType(ref e) => write!(w, "Invalid mime type: {e}"),
             TlsDisabled => write!(w, "TLS is disabled, activate one of the tls- features"),
-            #[cfg(all(any(feature = "__rustls", feature = "__rustls-ring"), not(feature = "tls-native")))]
+            InvalidCertificate(ref reason) => write!(w, "Invalid certificate: {reason}"),
+            #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
             ServerCertVerifier(ref e) => write!(w, "Invalid certificate: {e}"),
         }
     }
@@ -150,8 +155,10 @@ impl StdError for Error {
             Http(ref e) => Some(e),
             #[cfg(feature = "json")]
             Json(ref e) => Some(e),
-            #[cfg(any(feature = "tls-native", feature = "__rustls", feature = "__rustls-ring"))]
-            Tls(ref e) => Some(e),
+            #[cfg(feature = "tls-native")]
+            NativeTls(ref e) => Some(e),
+            #[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
+            Rustls(ref e) => Some(e),
             _ => None,
         }
     }
@@ -184,14 +191,14 @@ impl From<http::header::InvalidHeaderValue> for Error {
 #[cfg(feature = "tls-native")]
 impl From<native_tls::Error> for Error {
     fn from(err: native_tls::Error) -> Error {
-        Error(Box::new(ErrorKind::Tls(err)))
+        Error(Box::new(ErrorKind::NativeTls(err)))
     }
 }
 
-#[cfg(all(any(feature = "__rustls", feature = "__rustls-ring"), not(feature = "tls-native")))]
+#[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
 impl From<rustls::Error> for Error {
     fn from(err: rustls::Error) -> Error {
-        Error(Box::new(ErrorKind::Tls(err)))
+        Error(Box::new(ErrorKind::Rustls(err)))
     }
 }
 
@@ -221,7 +228,7 @@ impl From<InvalidResponseKind> for Error {
     }
 }
 
-#[cfg(all(any(feature = "__rustls", feature = "__rustls-ring"), not(feature = "tls-native")))]
+#[cfg(any(feature = "__rustls", feature = "__rustls-ring", feature = "__rustls-graviola"))]
 impl From<rustls::client::VerifierBuilderError> for Error {
     fn from(err: rustls::client::VerifierBuilderError) -> Error {
         Error(Box::new(ErrorKind::ServerCertVerifier(err)))
