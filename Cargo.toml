@@ -30,6 +30,7 @@ native-tls = { version = "0.2.18", optional = true }
 percent-encoding = "2"
 rand = { version = "0.10.1", optional = true }
 rustls-native-certs = { version = "0.8.3", optional = true }
+rustls-graviola = { version = "0.4", optional = true }
 rustls = { version = "0.23.40", default-features = false, optional = true }
 serde = { version = "1.0.143", optional = true }
 serde_json = { version = "1.0.83", optional = true }
@@ -61,21 +62,29 @@ form = ["serde", "serde_urlencoded"]
 json = ["serde", "serde_json"]
 multipart-form = ["mime", "mime_guess", "rand"]
 single-threaded = []
-# The following TLS features are mutually exclusive
+# The following TLS features may be combined. When several are enabled, the
+# default provider is native-tls, otherwise the first enabled rustls crypto
+# provider (aws-lc-rs, then ring, then graviola). The provider can always be
+# changed at runtime with `Session::tls_provider` or `RequestBuilder::tls_provider`.
 tls-native = ["native-tls"]
-tls-rustls-webpki-roots = ["__rustls", "webpki-roots"]
-tls-rustls-native-roots = ["__rustls", "rustls-native-certs"]
-tls-rustls-webpki-roots-ring = ["__rustls-ring", "webpki-roots"]
-tls-rustls-native-roots-ring = ["__rustls-ring", "rustls-native-certs"]
+tls-rustls-webpki-roots = ["__rustls", "__rustls-webpki-roots"]
+tls-rustls-native-roots = ["__rustls", "__rustls-native-roots"]
+tls-rustls-webpki-roots-ring = ["__rustls-ring", "__rustls-webpki-roots"]
+tls-rustls-native-roots-ring = ["__rustls-ring", "__rustls-native-roots"]
+tls-rustls-webpki-roots-graviola = ["__rustls-graviola", "__rustls-webpki-roots"]
+tls-rustls-native-roots-graviola = ["__rustls-graviola", "__rustls-native-roots"]
 # This feature depends on tls-native
 tls-native-vendored = ["native-tls/vendored"]
 # These features are provided for backwards compatibility
 tls = ["tls-native"]
 tls-rustls = ["tls-rustls-webpki-roots"]
 tls-vendored = ["tls-native-vendored"]
-# Internal feature used to indicate rustls support
+# Internal features used to indicate rustls support with a specific crypto provider
 __rustls = ["dep:rustls", "rustls/default"]
-__rustls-ring = ["rustls/ring", "rustls/std", "rustls/tls12"]
+__rustls-ring = ["dep:rustls", "rustls/ring", "rustls/std", "rustls/tls12"]
+__rustls-graviola = ["dep:rustls", "rustls/std", "rustls/tls12", "dep:rustls-graviola"]
+__rustls-webpki-roots = ["dep:webpki-roots"]
+__rustls-native-roots = ["dep:rustls-native-certs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -119,6 +128,10 @@ required-features = ["multipart-form"]
 name = "test_invalid_certs"
 path = "tests/test_invalid_certs.rs"
 required-features = ["tls-native"]
+
+[[test]]
+name = "test_tls_provider"
+path = "tests/test_tls_provider.rs"
 
 [[test]]
 name = "test_multipart"

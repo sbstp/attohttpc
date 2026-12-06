@@ -10,7 +10,7 @@ use crate::charsets::Charset;
 use crate::error::{Error, Result};
 use crate::request::proxy::ProxySettings;
 use crate::request::{BaseSettings, RequestBuilder};
-use crate::tls::Certificate;
+use crate::tls::{Certificate, TlsProvider};
 
 /// `Session` is a type that can carry settings over multiple requests. The settings applied to the
 /// `Session` are applied to every request created from this `Session`.
@@ -250,5 +250,67 @@ impl Session {
     /// Adds a root certificate that will be trusted by requests created from this `Session`.
     pub fn add_root_certificate(&mut self, cert: Certificate) {
         self.base_settings.add_root_certificate(cert);
+    }
+
+    /// Parses a root certificate from PEM-encoded data and adds it to the set of
+    /// certificates trusted by requests created from this `Session`.
+    ///
+    /// The certificate is parsed by the TLS provider currently configured on this
+    /// `Session` with [`TlsProvider::parse_certificate_pem`]. Since certificates are
+    /// stored in a provider-agnostic format, the certificate remains valid if the
+    /// provider is changed afterwards.
+    ///
+    /// If the input contains several certificates, only the first one is added.
+    pub fn add_root_certificate_pem(&mut self, pem: &[u8]) -> Result<()> {
+        let cert = self.base_settings.tls_provider.parse_certificate_pem(pem)?;
+        self.base_settings.add_root_certificate(cert);
+        Ok(())
+    }
+
+    /// Parses root certificates from PEM-encoded data (such as a CA bundle) and
+    /// adds them to the set of certificates trusted by requests created from this
+    /// `Session`.
+    ///
+    /// The certificates are parsed by the TLS provider currently configured on
+    /// this `Session` with [`TlsProvider::parse_certificates_pem`].
+    pub fn add_root_certificates_pem(&mut self, pem: &[u8]) -> Result<()> {
+        for cert in self.base_settings.tls_provider.parse_certificates_pem(pem)? {
+            self.base_settings.add_root_certificate(cert);
+        }
+        Ok(())
+    }
+
+    /// Parses a root certificate from DER-encoded data and adds it to the set of
+    /// certificates trusted by requests created from this `Session`.
+    ///
+    /// The certificate is parsed by the TLS provider currently configured on this
+    /// `Session` with [`TlsProvider::parse_certificate_der`]. Since certificates
+    /// are stored in a provider-agnostic format, the certificate remains valid if
+    /// the provider is changed afterwards.
+    pub fn add_root_certificate_der(&mut self, der: &[u8]) -> Result<()> {
+        let cert = self.base_settings.tls_provider.parse_certificate_der(der)?;
+        self.base_settings.add_root_certificate(cert);
+        Ok(())
+    }
+
+    /// Sets the TLS provider used by requests created from this `Session`.
+    ///
+    /// The default provider is determined by the features the crate was compiled with.
+    /// A custom provider can be supplied by implementing [`TlsProvider`].
+    ///
+    /// # Example
+    /// ```no_run
+    /// # #[cfg(feature = "tls-native")]
+    /// # fn demo() -> attohttpc::Result {
+    /// let mut session = attohttpc::Session::new();
+    /// session.tls_provider(attohttpc::NativeTlsProvider);
+    /// let resp = session.get("https://example.org").send()?;
+    /// # Ok(())
+    /// # }
+    /// # #[cfg(feature = "tls-native")]
+    /// # demo().unwrap();
+    /// ```
+    pub fn tls_provider<P: TlsProvider>(&mut self, provider: P) {
+        self.base_settings.set_tls_provider(Arc::new(provider));
     }
 }

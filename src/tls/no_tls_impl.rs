@@ -1,71 +1,44 @@
-use std::fmt;
-use std::io;
-use std::io::prelude::*;
-use std::marker::PhantomData;
-
+use crate::tls::{Certificate, TlsHandshaker, TlsProvider, TlsStream};
 use crate::{ErrorKind, Result};
 
-/// Placeholder certificate type when TLS support is disabled.
-pub type Certificate = ();
+/// TLS provider used when no TLS support is compiled in.
+///
+/// Every handshake fails with [`ErrorKind::TlsDisabled`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoTlsProvider;
 
-pub struct TlsHandshaker {}
-
-impl TlsHandshaker {
-    pub fn new() -> TlsHandshaker {
-        TlsHandshaker {}
+impl TlsProvider for NoTlsProvider {
+    fn handshaker(&self) -> Box<dyn TlsHandshaker> {
+        Box::new(NoTlsHandshaker)
     }
 
-    pub fn danger_accept_invalid_certs(&mut self, _accept_invalid_certs: bool) {}
+    fn parse_certificate_pem(&self, _pem: &[u8]) -> Result<Certificate> {
+        Err(ErrorKind::TlsDisabled.into())
+    }
 
-    pub fn danger_accept_invalid_hostnames(&mut self, _accept_invalid_hostnames: bool) {}
+    fn parse_certificates_pem(&self, _pem: &[u8]) -> Result<Vec<Certificate>> {
+        Err(ErrorKind::TlsDisabled.into())
+    }
 
-    pub fn add_root_certificate(&mut self, _cert: Certificate) {}
-
-    pub fn handshake<S>(&self, _domain: &str, _stream: S) -> Result<TlsStream<S>>
-    where
-        S: Read + Write,
-    {
+    fn parse_certificate_der(&self, _der: &[u8]) -> Result<Certificate> {
         Err(ErrorKind::TlsDisabled.into())
     }
 }
 
-pub struct TlsStream<S>
-where
-    S: Read + Write,
-{
-    dummy: PhantomData<S>,
-}
+/// Handshaker used when no TLS support is compiled in.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoTlsHandshaker;
 
-impl<S> Read for TlsStream<S>
-where
-    S: Read + Write,
-{
-    #[inline]
-    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
-        Ok(0)
-    }
-}
+impl TlsHandshaker for NoTlsHandshaker {
+    fn danger_accept_invalid_certs(&mut self, _accept_invalid_certs: bool) {}
 
-impl<S> Write for TlsStream<S>
-where
-    S: Read + Write,
-{
-    #[inline]
-    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-        Ok(0)
-    }
+    fn danger_accept_invalid_hostnames(&mut self, _accept_invalid_hostnames: bool) {}
 
-    #[inline]
-    fn flush(&mut self) -> io::Result<()> {
+    fn add_root_certificate(&mut self, _certificate: &Certificate) -> Result<()> {
         Ok(())
     }
-}
 
-impl<S> fmt::Debug for TlsStream<S>
-where
-    S: Read + Write,
-{
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "TlsStream[no_tls]")
+    fn handshake(&self, _domain: &str, _stream: Box<dyn TlsStream>) -> Result<Box<dyn TlsStream>> {
+        Err(ErrorKind::TlsDisabled.into())
     }
 }

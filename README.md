@@ -27,6 +27,12 @@ possible to allow users to get just what they need. Here are the goals of the pr
 * `tls-native-vendored` activate the `vendored` feature of `native-tls`
 * `tls-rustls-webpki-roots` support for TLS connections using `rustls` instead of `native-tls` with Web PKI roots
 * `tls-rustls-native-roots` support for TLS connections using `rustls` with root certificates loaded from the `rustls-native-certs` crate
+* `tls-rustls-*-ring` same as the two features above, but with the `ring` cryptography provider
+* `tls-rustls-*-graviola` same as the two features above, but with the `graviola` cryptography provider
+
+The TLS features may be combined: the provider is then selected at runtime with
+`Session::tls_provider` or `RequestBuilder::tls_provider`, and custom providers can
+be plugged in by implementing the `TlsProvider` trait.
 
 ## Usage
 See the `examples/` folder in the repository for more use cases.
